@@ -1,0 +1,22 @@
+name: Build Windows EXE
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: python -m pip install PySide6 fastapi "uvicorn[standard]" websockets requests numpy opencv-python-headless pyinstaller
+      # CPU build keeps the CI artifact small; for a GPU server use build_exe.bat on the GPU PC (CUDA build).
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: >
+          pyinstaller --noconfirm --clean --onefile --windowed
+          --collect-submodules uvicorn --collect-submodules websockets --collect-submodules fastapi --collect-submodules starlette
+          --hidden-import PySide6.QtSvg --name GPUShare-Server run_server.py
+      - run: >
+          pyinstaller --noconfirm --clean --onefile --windowed
+          --collect-submodules uvicorn --collect-submodules websockets --collect-submodules fastapi --collect-submodules starlette
+          --hidden-import PySide6.QtSvg --name GPUShare-Client run_client.py
+      - uses: actions/upload-artifact@v4
+        with: { name: GPUShare-exe, path: dist/*.exe }

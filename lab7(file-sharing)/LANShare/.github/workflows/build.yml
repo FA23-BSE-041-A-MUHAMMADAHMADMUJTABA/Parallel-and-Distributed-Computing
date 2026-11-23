@@ -1,0 +1,13 @@
+name: Build Windows EXE
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: python -m pip install PySide6 pyinstaller
+      - run: pyinstaller --noconfirm --clean --onefile --windowed --name LANShare run_lanshare.py
+      - uses: actions/upload-artifact@v4
+        with: { name: LANShare-exe, path: dist/LANShare.exe }

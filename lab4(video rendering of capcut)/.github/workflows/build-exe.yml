@@ -1,0 +1,24 @@
+name: Build Windows EXEs
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-build.txt
+      - name: Client exe
+        shell: cmd
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --uac-admin --name CapCutOffload_Client --paths client --collect-all customtkinter --collect-all imageio_ffmpeg --hidden-import theme --hidden-import capcut_bridge --hidden-import capcut_export_tab --exclude-module matplotlib --exclude-module cv2 --exclude-module torch client\client_app.py
+      - name: Server exe
+        shell: cmd
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --uac-admin --name CapCutOffload_Server --paths server --collect-all customtkinter --collect-all imageio_ffmpeg --hidden-import theme --hidden-import timeline_renderer --hidden-import numpy --exclude-module matplotlib --exclude-module cv2 --exclude-module torch server\server_app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CapCutOffload-EXEs
+          path: dist/*.exe

@@ -1,0 +1,6 @@
+customtkinter>=5.2.2
+darkdetect
+pillow>=10.1.0
+numpy
+imageio-ffmpeg>=0.5.1
+pyinstaller>=6.0
