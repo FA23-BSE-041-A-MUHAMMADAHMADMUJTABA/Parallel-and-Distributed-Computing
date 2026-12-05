@@ -21,15 +21,15 @@ python -m pip install torch --index-url https://download.pytorch.org/whl/cu124 |
 REM   Computer without NVIDIA GPU (client only) can use the smaller CPU build instead:
 REM python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 
-set COMMON=--noconfirm --clean --onefile --windowed --collect-submodules uvicorn --collect-submodules websockets --collect-submodules fastapi --collect-submodules starlette --hidden-import PySide6.QtSvg
+set COMMON=--noconfirm --clean --onedir --noupx --windowed --collect-submodules uvicorn --collect-submodules websockets --collect-submodules fastapi --collect-submodules starlette --hidden-import PySide6.QtSvg
 
 pyinstaller %COMMON% --name GPUShare-Server run_server.py || goto :fail
 pyinstaller %COMMON% --name GPUShare-Client run_client.py || goto :fail
 
 echo.
 echo Done. Your programs are in the "dist" folder:
-echo     dist\GPUShare-Server.exe   (copy to the GPU computer)
-echo     dist\GPUShare-Client.exe   (copy to the dataset computer)
+echo     dist\GPUShare-Server\GPUShare-Server.exe   (copy the whole GPUShare-Server folder to the GPU computer)
+echo     dist\GPUShare-Client\GPUShare-Client.exe   (copy the whole GPUShare-Client folder to the dataset computer)
 pause
 exit /b 0
 

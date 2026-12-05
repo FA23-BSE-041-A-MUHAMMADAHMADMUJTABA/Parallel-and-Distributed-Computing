@@ -1,0 +1,159 @@
+================================================================================
+CSC-334: PARALLEL AND DISTRIBUTED COMPUTING - LAB 07 (LANSHARE)
+CONCEPTS GUIDE: SOCKET-BASED LAN FILE & FOLDER TRANSFER SYSTEM
+================================================================================
+Student Name    : Muhammad Ahmad Mujtaba
+Registration No : FA23-BSE-041
+Class & Section : BSE 7A (Software Engineering)
+Course          : CSC-334 Parallel and Distributed Computing
+Lab Title       : Lab 07 - LANShare (LAN-Based File Sharing Software)
+================================================================================
+
+Yeh document Lab 07 (LANShare) k tamam CORE CONCEPTS ko Roman Urdu aur clear
+technical English k sath bilkul asan, concise aur pointwise tareeqay se explain
+karta hai.
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS (FEHRIST)
+--------------------------------------------------------------------------------
+1. LANShare Kiya Hai aur Kyu Banaya Gaya?
+2. Peer-to-Peer / Dual-Mode Architecture (Send & Receive in One App)
+3. Direct Ethernet Cable Networking (APIPA 169.254.x.x & Static IP)
+4. Automatic Receiver Discovery (UDP Broadcast)
+5. Custom Application-Layer Protocol (Length-Prefixed JSON Framing)
+6. High-Speed TCP Streaming & Buffer Tuning (CHUNK, TCP_NODELAY, SO_SNDBUF)
+7. Data Integrity Verification (CRC32 Checksum + Size Check)
+8. Path Sanitization & Security (Path Traversal Protection)
+9. Multi-Threading in GUI (Non-Blocking UI & Background Receiver)
+10. Concise Summary (Kholasa)
+
+
+================================================================================
+1. LANSHARE KIYA HAI AUR KYU BANAYA GAYA?
+================================================================================
+Aksar 2 computers k darmiyan bari files ya folders transfer karne k liye USB
+drive ya internet/cloud ki zaroorat parti hai. USB slow hoti hai aur internet
+har jagah available nahi hota.
+
+- LANShare ka Maqsad:
+  Ek aisa lightweight desktop software banana jo sirf ek seedhi Ethernet cable
+  (Direct LAN) k zariye do PCs k darmiyan high-speed files aur nested folders
+  transfer kare — bina internet, bina cloud aur bina USB k!
+
+
+================================================================================
+2. PEER-TO-PEER / DUAL-MODE ARCHITECTURE (SEND & RECEIVE IN ONE APP)
+================================================================================
+GPUShare k baraks (jahan Server aur Client 2 alag apps hain), LANShare ek hi
+application hai jis mai dono modes mojood hain:
+
+- Receive Mode:
+  App start hotay hi background mai TCP Port `8780` par listening shuru kar
+  deti hai aur UDP Port `8781` par apni maujoodgi (presence) announce karti hai.
+- Send Mode:
+  Sender kisi bhi nearby Receiver PC ko select karke files ya folders bhej
+  sakta hai. Is tarah dono computers par ek hi `LANShare.exe` chalti hai!
+
+
+================================================================================
+3. DIRECT ETHERNET CABLE NETWORKING (APIPA 169.254.X.X)
+================================================================================
+Jab 2 PCs ko bina router/switch k seedha ek Ethernet cable se jora jata hai:
+- DHCP server na hone ki wajah se Windows ~30 seconds mai khud hi dono PCs ko
+  APIPA (Automatic Private IP Addressing) range `169.254.x.x` assign kar deta hai.
+- Agar user chahe to `set_direct_lan_ip.bat` chala kar fixed static IPs
+  (`192.168.50.1` aur `192.168.50.2`) bhi set kar sakta hai.
+
+
+================================================================================
+4. AUTOMATIC RECEIVER DISCOVERY (UDP BROADCAST)
+================================================================================
+IP address yaad rakhne ya type karne ki zaroorat khatam karne k liye:
+- Port: UDP `8781` (`DISCOVERY_PORT`)
+- Sender `LANSHARE_DISCOVER_V1` packet broadcast karta hai (`255.255.255.255`
+  aur subnet broadcast par).
+- Receiver ka `DiscoveryResponder` daemon thread foran apna hostname aur status
+  JSON mai reply karta hai, jis se Receiver PC automatically Sender ki list mai
+  aa jata hai.
+
+
+================================================================================
+5. CUSTOM APPLICATION-LAYER PROTOCOL (LENGTH-PREFIXED JSON FRAMING)
+================================================================================
+TCP ek raw byte stream hai (isay message boundaries ka pata nahi hota). Is liye
+LANShare **4-byte Length-Prefixed Framing** (`struct.pack("!I", len(data))`)
+istemal karta hai:
+
+1. `send_msg()`: Pehle 4-byte Big-Endian unsigned integer (message ki length)
+   bhejta hai, phir UTF-8 JSON payload.
+2. `recv_msg()`: Pehle `recv_exact(sock, 4)` se 4 bytes parh kar length nikalta
+   hai, phir exactly utne hi bytes read karke JSON parse karta hai (64 MB max
+   safety limit k sath).
+
+- Transfer Handshake Flow:
+  1. Sender -> Receiver: JSON `"offer"` (sender name, total bytes, files list, dirs list)
+  2. Receiver -> Sender: JSON `"accept"` ya `"reject"` (reason k sath, jaise disk full)
+  3. Har file k liye: `<exact size raw bytes>` + JSON `{"crc": crc32_value}`
+  4. Receiver -> Sender: JSON `"done"` (`ok`, `received`, `errors`)
+
+
+================================================================================
+6. HIGH-SPEED TCP STREAMING & BUFFER TUNING
+================================================================================
+Bari GBs ki files ko tez aur kam RAM mai transfer karne k liye:
+- **1 MB Chunking (`CHUNK = 1024 * 1024`)**:
+  Poori file ko ek sath RAM mai load karne k bajaye 1 MB chunks mai read aur
+  `sock.sendall()` kiya jata hai.
+- **Socket Tuning**:
+  - `TCP_NODELAY = 1`: Nagle's algorithm disable karke chhotay control packets
+    ki latency khatam karta hai.
+  - `SO_SNDBUF = 4 MB`: OS send buffer barha kar Gigabit LAN throughput maximize
+    karta hai.
+- **Optional ZIP Compression**:
+  Bohat sari chhoti files walay folders ko bhejne se pehle ek ZIP mai compress
+  kiya ja sakta hai, jisay Receiver automatically unzip kar deta hai.
+
+
+================================================================================
+7. DATA INTEGRITY VERIFICATION (CRC32 CHECKSUM + SIZE CHECK)
+================================================================================
+Network par data corrupt na ho, is liye har file ki integrity check hoti hai:
+- Sender file bhejte waqt har chunk par `zlib.crc32(chunk, crc)` calculate karta
+  hai aur file k end par final 32-bit CRC32 bhejta hai.
+- Receiver write karte waqt apna CRC32 calculate karta hai. Agar Sender aur
+  Receiver ka CRC32 match na kare to error report hota hai.
+
+
+================================================================================
+8. PATH SANITIZATION & SECURITY
+================================================================================
+Agar koi malicious/buggy sender `../../Windows/System32/evil.exe` jaisa path
+bheje to Receiver ka system damage ho sakta hai (Path Traversal Attack):
+- `clean_part()` invalid characters (`< > : " | ? *`) ko `_` se replace karta
+  hai aur `..` / absolute paths ko block karta hai.
+- Agar same naam ki file pehle se mojood ho to overwrite karne k bajaye `(1)`,
+  `(2)` suffix laga kar safe save kiya jata hai.
+- Transfer shuru karne se pehle disk free space bhi check hoti hai.
+
+
+================================================================================
+9. MULTI-THREADING IN GUI (NON-BLOCKING UI)
+================================================================================
+PySide6 GUI main thread par chalti hai. Agar socket `accept()`, `recv()`, ya
+file transfer main thread par ho to window freeze ("Not Responding") ho jayegi:
+- `Receiver` apna `_loop()` ek background `daemon=True` thread mai chalata hai.
+- Sender transfer aur UDP discovery bhi background threads/workers mai chaltay
+  hain aur signals/callbacks k zariye UI progress bar, speed (MB/s), aur ETA
+  update karte hain.
+
+
+================================================================================
+10. CONCISE SUMMARY (KHOLASA)
+================================================================================
+- LANShare ek dual-mode (Send + Receive) LAN file transfer software hai.
+- UDP Broadcast (`8781`) se nearby PCs auto-discover hotay hain.
+- TCP (`8780`) par 4-byte length-prefixed JSON protocol aur 1 MB streaming
+  chunks use hotay hain.
+- Har file par CRC32 checksum aur path sanitization hoti hai taake transfer
+  100% accurate aur safe rahe.
+================================================================================

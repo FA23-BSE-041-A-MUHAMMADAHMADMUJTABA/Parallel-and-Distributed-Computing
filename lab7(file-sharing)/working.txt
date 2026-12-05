@@ -1,0 +1,177 @@
+================================================================================
+CSC-334: PARALLEL AND DISTRIBUTED COMPUTING - LAB 07 (LANSHARE)
+DETAILED CODE WORKING GUIDE (PROTOCOL, TRANSFER ENGINE, DISCOVERY & UI)
+================================================================================
+Student Name    : Muhammad Ahmad Mujtaba
+Registration No : FA23-BSE-041
+Class & Section : BSE 7A (Software Engineering)
+Course          : CSC-334 Parallel and Distributed Computing
+Lab Title       : Lab 07 - LANShare (LAN-Based File Sharing Software)
+================================================================================
+
+Yeh document `lab7(file-sharing)\LANShare` k tamam Python modules ki MUKAMMAL
+WORKING ko step-by-step Roman Urdu aur technical English mai explain karta hai.
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS (FEHRIST)
+--------------------------------------------------------------------------------
+PART 1: PROJECT LAYOUT & PROTOCOL (`protocol.py`)
+  1. Files & Modules Overview
+  2. Wire Framing (`send_msg`, `recv_msg`, `recv_exact`)
+
+PART 2: LAN DISCOVERY (`netutil.py`)
+  3. Local IP Detection (`local_ips`, `best_ip`)
+  4. UDP Broadcast & `DiscoveryResponder`
+
+PART 3: FILE TRANSFER ENGINE (`transfer.py`)
+  5. Manifest Building (`build_manifest` & Folder Zipping)
+  6. Sender Flow (`send_items`)
+  7. Receiver Flow (`Receiver` Class, Accept/Reject & CRC Verification)
+
+PART 4: GUI, HISTORY & EXECUTION
+  8. PySide6 Window (`main.py`, `history.py`)
+  9. Run & Build Instructions (Source & `.exe`)
+  10. Direct Cable & Firewall Setup
+================================================================================
+
+
+================================================================================
+PART 1: PROJECT LAYOUT & PROTOCOL (`protocol.py`)
+================================================================================
+
+1. FILES & MODULES OVERVIEW:
+--------------------------------------------------------------------------------
+- `run_lanshare.py`       : Entry point jo `lanshare.main.main()` launch karta hai.
+- `lanshare/protocol.py`  : Ports (`8780` TCP, `8781` UDP), `CHUNK = 1 MB`, aur
+                            length-prefixed JSON message helpers.
+- `lanshare/netutil.py`   : Local IP detection aur UDP broadcast discovery.
+- `lanshare/transfer.py`  : Complete sender (`send_items`) aur receiver
+                            (`Receiver`) socket engine.
+- `lanshare/history.py`   : Past transfers ka JSON history log.
+- `lanshare/main.py`      : PySide6 GUI (Send page, Receive page, History).
+- `lanshare/theme.py`, `widgets.py`, `shell.py` : Custom UI styling & components.
+
+2. WIRE FRAMING (`send_msg`, `recv_msg`, `recv_exact`):
+--------------------------------------------------------------------------------
+- `send_msg(sock, obj)`:
+  1. `obj` dict ko JSON string -> UTF-8 bytes mai convert karta hai.
+  2. `struct.pack("!I", len(data))` se 4-byte Big-Endian length header lagata hai.
+  3. `sock.sendall(...)` se header + JSON bhejta hai.
+- `recv_exact(sock, n)`:
+  Loop chala kar tab tak `sock.recv()` karta hai jab tak poore `n` bytes
+  receive na ho jayein. Agar connection beech mai band ho to `ConnectionError`
+  raise karta hai.
+- `recv_msg(sock)`:
+  Pehle `recv_exact(sock, 4)` se length `n` parhta hai (max 64 MB limit), phir
+  `recv_exact(sock, n)` se JSON bytes read karke dict return karta hai.
+
+
+================================================================================
+PART 2: LAN DISCOVERY (`netutil.py`)
+================================================================================
+
+3. LOCAL IP DETECTION (`local_ips`, `best_ip`):
+--------------------------------------------------------------------------------
+- `local_ips()`: `socket.gethostbyname_ex()` aur UDP route probe (`10.255.255.255`)
+  se machine k tamam non-loopback IPv4 addresses collect karta hai.
+- `best_ip()`: Priority order (`192.168.` -> `10.` -> `172.` -> `169.254.`) se
+  sab se behtareen LAN IP return karta hai.
+
+4. UDP BROADCAST & `DiscoveryResponder`:
+--------------------------------------------------------------------------------
+- `DiscoveryResponder`:
+  Background daemon thread jo UDP port `8781` par bind hota hai. Jab bhi
+  `b"LANSHARE_DISCOVER_V1"` packet aata hai, yeh `self.info_fn()` se hostname/
+  status le kar JSON reply bhejta hai.
+- `discover_receivers(timeout=1.5)`:
+  Har local interface par `SO_BROADCAST = 1` socket khol kar `255.255.255.255`,
+  subnet broadcast (`.255`), aur `169.254.255.255` par discovery packet
+  bhejta hai aur 1.5s tak aane walay replies list mai return karta hai.
+
+
+================================================================================
+PART 3: FILE TRANSFER ENGINE (`transfer.py`)
+================================================================================
+
+5. MANIFEST BUILDING (`build_manifest`):
+--------------------------------------------------------------------------------
+Sender jab files/folders select karta hai:
+- Agar `zip_folders=False`:
+  `os.walk()` se tamam sub-folders (`dirs`) aur files (`files`) ki relative
+  paths (`/`) aur sizes ki list banti hai (empty folders bhi preserve hotay hain).
+- Agar `zip_folders=True`:
+  Har folder ko temporary `.zip` (`ZIP_DEFLATED`, `allowZip64=True`) mai pack
+  karke `"extract": True` flag k sath manifest mai dala jata hai.
+
+6. SENDER FLOW (`send_items`):
+--------------------------------------------------------------------------------
+1. `build_manifest()` se files/dirs aur `total` bytes calculate hotay hain.
+2. `socket.create_connection((host, 8780), timeout=8)` se Receiver se TCP
+   connection banaya jata hai.
+3. Socket options: `TCP_NODELAY = 1` aur `SO_SNDBUF = 4 MB`.
+4. `send_msg(sock, {"type": "offer", ...})` bheja jata hai.
+5. `recv_msg(sock)` se Receiver ka reply parha jata hai (`accept` ya `reject`).
+6. Har file k liye:
+   - File `rb` mode mai open hoti hai aur 1 MB (`CHUNK`) chunks mai
+     `sock.sendall(chunk)` hoti hai.
+   - Har chunk par `crc = zlib.crc32(chunk, crc)` update hota hai.
+   - `progress(sent, total, rel_path, speed)` callback UI ko real-time speed
+     (bytes/sec) aur progress bhejta hai.
+   - File k end par `send_msg(sock, {"crc": crc & 0xFFFFFFFF})` bheja jata hai.
+7. Akhir mai Receiver se `{"type": "done", "ok": ..., "errors": ...}` receive
+   karke result summary return hoti hai, aur `finally` mai temp ZIPs delete
+   ho jati hain.
+
+7. RECEIVER FLOW (`Receiver` CLASS):
+--------------------------------------------------------------------------------
+- `Receiver.start()` TCP port `8780` par bind + listen karke background `_loop()`
+  thread start karta hai.
+- Jab Sender connect hota hai:
+  1. `"offer"` JSON receive hota hai.
+  2. Receiver check karta hai k `self.accepting` True hai, `self.busy` False
+     hai, aur target drive par kaafi disk space mojood hai. Agar masla ho to
+     `"reject"` bhej kar connection close kar deta hai.
+  3. Warna `"accept"` bhejta hai, `dirs` create karta hai (safe sanitized paths),
+     aur har file k exactly `size` bytes 1 MB chunks mai disk par write karta
+     hai sath hi CRC32 calculate karta hai.
+  4. Agar file pehle se mojood ho to overwrite ki bajaye `(1)`, `(2)` naam se
+     save hoti hai.
+  5. Sender ka bheja hua `crc` aur apna calculated `crc` compare karta hai.
+  6. Agar `extract=True` aur `auto_unzip=True` ho to ZIP ko extract karke
+     temp zip delete kar deta hai.
+  7. End mai `"done"` JSON wapis bhejta hai.
+
+
+================================================================================
+PART 4: GUI, HISTORY & EXECUTION
+================================================================================
+
+8. PYSIDE6 WINDOW (`main.py`, `history.py`):
+--------------------------------------------------------------------------------
+- **Receive Page**: Local IP(s), Listening status, Save folder selector,
+  Auto-unzip toggle, aur incoming transfer progress dikhata hai.
+- **Send Page**: Auto-discovered PCs list (plus manual IP input), Drag & Drop
+  files/folders, "Zip folders" option, real-time progress bar, speed (MB/s),
+  ETA, aur Cancel button.
+- **History**: Har completed/failed transfer ka record `history.py` mai save
+  rehta hai.
+
+9. RUN & BUILD INSTRUCTIONS:
+--------------------------------------------------------------------------------
+- Source se run karne k liye:
+    cd lab7(file-sharing)\LANShare
+    .venv\Scripts\activate
+    python run_lanshare.py
+
+- Windows `.exe` banane k liye:
+    `build_exe.bat` run karein (output: `dist\LANShare.exe`).
+    Dono PCs par yahi ek `.exe` copy karke chalayein.
+
+10. DIRECT CABLE & FIREWALL SETUP:
+--------------------------------------------------------------------------------
+1. Dono PCs ko Ethernet cable se connect karein (ya `set_direct_lan_ip.bat` se
+   static IP set karein).
+2. Dono PCs par `allow_firewall.bat` ko Administrator k tor par run karein
+   taake TCP `8780` aur UDP `8781` Windows Firewall mai allow ho jayein.
+3. Dono PCs par `LANShare` open karein aur Send/Receive shuru karein.
+================================================================================

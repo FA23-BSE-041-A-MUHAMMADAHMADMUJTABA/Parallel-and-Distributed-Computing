@@ -36,6 +36,8 @@ This repository contains the practical laboratory implementations, conceptual gu
 | **Lab 03** | **Multi-Threaded TCP Server & Client** | • Multi-Threading via `threading.Thread`<br>• Simultaneous Multi-Client Handling<br>• Thread Synchronization (`threading.Lock`)<br>• Explicit `acquire()` & `release()`<br>• Real-time Thread/IP/Port Terminal Output | [📂 `lab3/`](./lab3/) | ✅ Completed |
 | **Lab 04** | **Custom Distributed Task Offloading & Remote GPU Rendering** | • Peer-to-Peer LAN / Wi-Fi Offloading<br>• Binary+JSON Socket Protocol & Ping Check<br>• FFmpeg NVENC (GPU) & Multi-Part Concat Engine<br>• Dual `CTkScrollableFrame` Desktop Client GUI<br>• Real-Time Progress Streaming & Per-Part SHA-256<br>• Windows Playback Guarantee (`yuv420p` + `faststart`)<br>• Empirical Benchmarking, Speedup & Overhead Analysis | [📂 `lab4/`](./lab4/) | ✅ Completed (100/100) |
 | **Lab 05** | **Bluetooth Offline Distributed Multiplayer Ludo Studio** | • Universal Single-File Python Architecture (`ludo.py`)<br>• 100% Vector Canvas 2D Board & SVG 3D Obsidian Dice<br>• Offline P2P via Bluetooth Tethering / Mobile Hotspot<br>• Desk Management (4-Digit Corner Code, Strict Manual Start)<br>• Real Scannable High-Res QR Code & Auto-Fill Link<br>• 100% Authentic 15x15 Rules Engine (56 Steps, Captures, Kills) | [📂 `Lab5(ludo with bluetooth)/`](./Lab5(ludo%20with%20bluetooth)/) | ✅ Completed |
+| **Lab 06** | **GPUShare: LAN-Based Remote AI Computing Platform** | • Client-Server Distributed CNN Training over Direct LAN<br>• UDP Broadcast Auto-Discovery (`8766`) & FastAPI + WebSocket (`8765`)<br>• Thread-Safe `queue.Queue()` Job Manager (Pause/Resume/Cancel)<br>• PyTorch CUDA GPU vs CPU Speedup & `ThreadPoolExecutor` Loader<br>• PySide6 Desktop UI & `--onedir` Windows `.exe` Packaging | [📂 `lab6(GPUShare)/`](./lab6(GPUShare)/) | ✅ Completed |
+| **Lab 07** | **LANShare: Socket-Based LAN File & Folder Transfer** | • Dual-Mode (Send + Receive) Single App over Direct Ethernet<br>• UDP Broadcast Receiver Discovery (`8781`) & APIPA (`169.254.x.x`)<br>• 4-Byte Length-Prefixed JSON Framing (`struct.pack("!I", ...)`)<br>• 1 MB Chunked TCP Streaming (`TCP_NODELAY`, `SO_SNDBUF = 4 MB`)<br>• Per-File CRC32 Checksum, Path Sanitization & Auto-Unzip | [📂 `lab7(file-sharing)/`](./lab7(file-sharing)/) | ✅ Completed |
 
 ---
 
@@ -100,6 +102,47 @@ This repository contains the practical laboratory implementations, conceptual gu
 </p>
 <p align="center">
   <i>Mobile Smartphone View: Touch-Optimized Responsive Gameplay via Bluetooth Tethering (Zero-Install)</i>
+</p>
+
+### 🔹 [Lab 06: GPUShare — LAN-Based Remote AI Computing Platform](./lab6(GPUShare)/)
+- **Distributed Client-Server Architecture**: Separates the **Dataset Owner (Client)** from the **GPU Compute Node (Server)** over a direct Ethernet cable (`169.254.x.x` or static LAN IP) with zero internet required.
+- **Auto-Discovery & Real-Time Streaming**: Uses UDP Broadcast (`8766`) for plug-and-play server discovery, FastAPI (`8765`) for streaming ZIP dataset uploads and model downloads (`model.pt`, `report.json`), and WebSockets (`WS /ws/jobs/{id}`) for live loss/accuracy metrics.
+- **Concurrency & Parallelism**: Implements a thread-safe `queue.Queue()` job scheduler with `threading.Event` pause/resume/cancel controls, `ThreadPoolExecutor` parallel image decoding, and PyTorch CUDA GPU training (`SimpleCNN`, `ResNet-Mini`, `VGG-Mini`) vs CPU baseline comparison.
+- **Windows `.exe` Packaging (`--onedir`)**: Packaged into `dist/GPUShare-Server/GPUShare-Server.exe` and `dist/GPUShare-Client/GPUShare-Client.exe` using PyInstaller `--onedir --noupx` so large PyTorch/CUDA DLLs (`cublasLt64_12.dll`, etc.) run directly without C:\Temp extraction failures.
+- **Roman Urdu Guides**: Includes [concept.txt](./lab6(GPUShare)/concept.txt) and [working.txt](./lab6(GPUShare)/working.txt).
+
+#### 🖥️ Lab 06 Execution Previews (Server & Client)
+<p align="center">
+  <img src="./lab6(GPUShare)/GPUShare/ss/server%20dashboard.PNG" alt="GPUShare Server Dashboard" width="420"/>
+  &nbsp;&nbsp;
+  <img src="./lab6(GPUShare)/GPUShare/ss/client%20dashboard.PNG" alt="GPUShare Client Dashboard" width="420"/>
+</p>
+<p align="center">
+  <img src="./lab6(GPUShare)/GPUShare/ss/client%20monitor.PNG" alt="GPUShare Client Live Monitor" width="420"/>
+  &nbsp;&nbsp;
+  <img src="./lab6(GPUShare)/GPUShare/ss/client%20results.PNG" alt="GPUShare Client Results" width="420"/>
+</p>
+<p align="center">
+  <i>Top: Server & Client Dashboards • Bottom: Live WebSocket Training Monitor & CPU vs GPU Speedup Results</i>
+</p>
+
+### 🔹 [Lab 07: LANShare — LAN-Based File & Folder Transfer Software](./lab7(file-sharing)/)
+- **Unified Dual-Mode App**: Single PySide6 desktop app (`LANShare.exe`) with both **Send** and **Receive** modes running simultaneously.
+- **Custom Binary+JSON Socket Protocol**: Uses 4-byte Big-Endian length-prefixed JSON framing over TCP (`8780`) with `TCP_NODELAY`, `SO_SNDBUF = 4 MB`, and 1 MB streaming chunks.
+- **Reliability & Security**: Automatic UDP Broadcast discovery (`8781`), per-file `zlib.crc32` integrity verification, disk-space pre-checks, path traversal sanitization, name-clash auto-renaming (`(1)`), and optional ZIP-and-auto-unzip for nested folders.
+- **Roman Urdu Guides**: Includes [concept.txt](./lab7(file-sharing)/concept.txt) and [working.txt](./lab7(file-sharing)/working.txt).
+
+#### 📁 Lab 07 Execution Previews (Send, Receive & History)
+<p align="center">
+  <img src="./lab7(file-sharing)/LANShare/ss/sending.PNG" alt="LANShare Sending" width="420"/>
+  &nbsp;&nbsp;
+  <img src="./lab7(file-sharing)/LANShare/ss/reciveing.PNG" alt="LANShare Receiving" width="420"/>
+</p>
+<p align="center">
+  <img src="./lab7(file-sharing)/LANShare/ss/history.PNG" alt="LANShare History" width="420"/>
+</p>
+<p align="center">
+  <i>Direct Ethernet LAN Transfer: Sending Mode, Auto-Receiving Mode & Transfer History</i>
 </p>
 
 ---
@@ -177,17 +220,44 @@ Parallel-and-Distributed-Computing/
 │
 ├── run_lab5.bat                             # One-Click Root Launcher for Lab 5
 ├── ludo.py                                  # Root Launcher Entrypoint for Lab 5
-└── Lab5(ludo with bluetooth)/               # Lab 05: Bluetooth Offline Multiplayer Ludo Studio
-    ├── ludo.py                              # ALL-IN-ONE Universal Python Single-File Studio
-    ├── run_ludo.bat                         # One-Click Local Launcher
-    ├── ludo_logic.py                        # Standalone Authentic 15x15 Rules Engine
-    ├── bluetooth_network.py                 # Bluetooth RFCOMM / Sockets Transport
-    ├── ss/                                  # Live Execution Screenshots
-    │   ├── home.PNG                         # Welcome Screen & Desk Launcher
-    │   ├── qr code for joning.PNG           # Desk Lobby & Scannable QR Pairing
-    │   ├── laptop.PNG                       # Laptop / Desktop Active Match Board
-    │   └── mobile.jpeg                      # Mobile Responsive Smartphone View
-    └── README.md                            # Lab 05 Complete Documentation & Pairing Guide
+├── Lab5(ludo with bluetooth)/               # Lab 05: Bluetooth Offline Multiplayer Ludo Studio
+│   ├── ludo.py                              # ALL-IN-ONE Universal Python Single-File Studio
+│   ├── run_ludo.bat                         # One-Click Local Launcher
+│   ├── ludo_logic.py                        # Standalone Authentic 15x15 Rules Engine
+│   ├── bluetooth_network.py                 # Bluetooth RFCOMM / Sockets Transport
+│   ├── ss/                                  # Live Execution Screenshots
+│   │   ├── home.PNG                         # Welcome Screen & Desk Launcher
+│   │   ├── qr code for joning.PNG           # Desk Lobby & Scannable QR Pairing
+│   │   ├── laptop.PNG                       # Laptop / Desktop Active Match Board
+│   │   └── mobile.jpeg                      # Mobile Responsive Smartphone View
+│   └── README.md                            # Lab 05 Complete Documentation & Pairing Guide
+│
+├── lab6(GPUShare)/                          # Lab 06: GPUShare (LAN Remote GPU AI Training)
+│   ├── concept.txt                          # Core Concepts Guide (Roman Urdu & English)
+│   ├── working.txt                          # Detailed Code & EXE Working Guide (Roman Urdu)
+│   ├── GPUShare_Report.docx                 # Formal Lab Report
+│   └── GPUShare/
+│       ├── run_server.py                    # Server Entrypoint (FastAPI + PySide6 + CUDA)
+│       ├── run_client.py                    # Client Entrypoint (Dataset Upload & Live Charts)
+│       ├── build_exe.bat                    # PyInstaller --onedir Windows EXE Builder
+│       ├── allow_firewall.bat               # Windows Firewall Rule (TCP 8765, UDP 8766)
+│       ├── set_direct_lan_ip.bat            # Optional Static IP Helper
+│       ├── gpushare/                        # Core Modules (common, core, server, client)
+│       ├── ss/                              # Server & Client Screenshots (dashboard, job, monitor, results, queue, activity)
+│       └── README.md                        # GPUShare Setup & Usage Guide
+│
+└── lab7(file-sharing)/                      # Lab 07: LANShare (Direct LAN File & Folder Transfer)
+    ├── concept.txt                          # Core Concepts Guide (Roman Urdu & English)
+    ├── working.txt                          # Detailed Code Working Guide (Roman Urdu)
+    ├── LANShare_Report.docx                 # Formal Lab Report
+    └── LANShare/
+        ├── run_lanshare.py                  # Unified Send/Receive Entrypoint
+        ├── build_exe.bat                    # PyInstaller Windows EXE Builder
+        ├── allow_firewall.bat               # Windows Firewall Rule (TCP 8780, UDP 8781)
+        ├── set_direct_lan_ip.bat            # Optional Static IP Helper
+        ├── lanshare/                        # Engine (transfer, protocol, netutil, main, history)
+        ├── ss/                              # Sending, Receiving & History Screenshots
+        └── README.md                        # LANShare Setup & Usage Guide
 ```
 
 ---
@@ -260,17 +330,32 @@ python lab4/client/client_gui.py
    python client.py
    ```
 
+### 4. Running Lab 06 (GPUShare — Remote GPU AI Training)
+```bash
+cd "lab6(GPUShare)/GPUShare"
+python run_server.py      # On the NVIDIA GPU computer
+python run_client.py      # On the dataset computer
+```
+Or run the pre-built Windows executables in `dist/GPUShare-Server/GPUShare-Server.exe` and `dist/GPUShare-Client/GPUShare-Client.exe`.
+
+### 5. Running Lab 07 (LANShare — Direct LAN File Sharing)
+```bash
+cd "lab7(file-sharing)/LANShare"
+python run_lanshare.py    # Run on both computers (Send & Receive modes)
+```
+Or run `dist/LANShare.exe` on both computers.
+
 ---
 
 ## 🛠️ Technologies & Concepts
 
 - **Programming Language:** Python 3.13
-- **Network Protocol:** TCP/IP (Transmission Control Protocol, `SOCK_STREAM`), Custom Framed Binary+JSON Protocol
-- **Concurrency Model:** Multi-Threading (`threading.Thread`), Thread-Safe Queues (`queue.Queue`)
-- **Synchronization Primitives:** Mutex Locks (`threading.Lock`, `.acquire()`, `.release()`)
-- **GPU Acceleration:** FFmpeg NVENC (`h264_nvenc`), CUDA / High-Performance Parallel BLAS Matrix Compute
-- **Integrity Validation:** SHA-256 End-to-End Cryptographic Checksums
-- **Client GUI:** CustomTkinter (Modern Dark-Mode Desktop GUI)
+- **Network Protocol:** TCP/IP (`SOCK_STREAM`), UDP Broadcast Discovery, Custom Length-Prefixed Binary+JSON Framing, FastAPI REST & WebSockets
+- **Concurrency Model:** Multi-Threading (`threading.Thread`), `ThreadPoolExecutor`, Thread-Safe Queues (`queue.Queue`)
+- **Synchronization Primitives:** Mutex Locks (`threading.Lock`, `.acquire()`, `.release()`), `threading.Event`
+- **GPU Acceleration:** PyTorch + CUDA (`SimpleCNN`, `ResNet-Mini`, `VGG-Mini`), FFmpeg NVENC (`h264_nvenc`), High-Performance Parallel BLAS Matrix Compute
+- **Integrity Validation:** SHA-256 & CRC32 (`zlib.crc32`) End-to-End Checksums
+- **Desktop GUIs:** PySide6 (Qt6) & CustomTkinter (Modern Dark-Mode Desktop GUIs)
 - **Benchmarking & Visualization:** Matplotlib, NumPy, Empirical Amdahl Scaling Analysis
 - **Operating Systems:** Windows / POSIX Compliant Sockets
 

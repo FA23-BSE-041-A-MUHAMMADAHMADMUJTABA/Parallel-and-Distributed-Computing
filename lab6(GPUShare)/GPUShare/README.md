@@ -16,10 +16,47 @@ python run_server.py      # on the GPU computer
 python run_client.py      # on the dataset computer
 ```
 ## Windows .exe (one for each computer)
-Double-click **build_exe.bat** on a Windows PC with Python 3.10-3.12. It produces
-`dist\GPUShare-Server.exe` and `dist\GPUShare-Client.exe` (single files, no Python needed on the target PCs).
-Copy Server.exe to the GPU PC and Client.exe to the other PC. (Build on the GPU PC with the CUDA PyTorch line enabled, which is the default in the script.)
+Double-click **build_exe.bat** on a Windows PC with Python 3.10-3.12. It builds in `--onedir` mode (`--noupx`) and produces:
+* `dist\GPUShare-Server\GPUShare-Server.exe`
+* `dist\GPUShare-Client\GPUShare-Client.exe`
+
+Copy the **entire** `GPUShare-Server` folder to the GPU PC and the **entire** `GPUShare-Client` folder to the dataset PC (no Python needed on the target PCs).
+> **Why `--onedir` instead of `--onefile`?** PyTorch + CUDA bundles are ~2.4 GB. `--onefile` extracts ~4–5 GB of DLLs (like `cublasLt64_12.dll`) into `%TEMP%` on `C:` on every launch, which fails with `decompression resulted in return code -1!` if `C:` is low on space. `--onedir` keeps DLLs pre-extracted in `_internal/` for instant startup and zero temp-space overhead.
+
 No Windows PC handy? Push this folder to GitHub and run the "Build Windows EXE" workflow, then download the artifact.
+
+## Documentation & Guides (Roman Urdu)
+* [Concepts Guide (`../concept.txt`)](../concept.txt) — Distributed GPU offloading, UDP discovery, FastAPI/WebSocket, Job Queue, CPU vs CUDA GPU parallelism.
+* [Detailed Code Working (`../working.txt`)](../working.txt) — Module-by-module code walkthrough, API endpoints, and `.exe` troubleshooting.
+* [Lab Report (`../GPUShare_Report.docx`)](../GPUShare_Report.docx)
+
+## Screenshots
+
+### Server
+* [Server Dashboard](./ss/server%20dashboard.PNG) · [Server Queue](./ss/server%20queue.PNG) · [Server Activity](./ss/server%20activity.PNG)
+
+<p align="center">
+  <img src="./ss/server%20dashboard.PNG" alt="GPUShare Server Dashboard" width="420"/>
+  &nbsp;&nbsp;
+  <img src="./ss/server%20queue.PNG" alt="GPUShare Server Queue" width="420"/>
+</p>
+<p align="center">
+  <img src="./ss/server%20activity.PNG" alt="GPUShare Server Activity" width="420"/>
+</p>
+
+### Client
+* [Client Dashboard](./ss/client%20dashboard.PNG) · [Client Job](./ss/client%20job.PNG) · [Client Monitor](./ss/client%20monitor.PNG) · [Client Results](./ss/client%20results.PNG)
+
+<p align="center">
+  <img src="./ss/client%20dashboard.PNG" alt="GPUShare Client Dashboard" width="420"/>
+  &nbsp;&nbsp;
+  <img src="./ss/client%20job.PNG" alt="GPUShare Client Job Setup" width="420"/>
+</p>
+<p align="center">
+  <img src="./ss/client%20monitor.PNG" alt="GPUShare Client Live Monitor" width="420"/>
+  &nbsp;&nbsp;
+  <img src="./ss/client%20results.PNG" alt="GPUShare Client Results & Speedup" width="420"/>
+</p>
 
 ## Connect the two computers (direct cable)
 1. Plug one Ethernet cable between both PCs. Windows gives each a 169.254.x.x address after ~30 seconds, which is enough. (Optional fixed IPs: `set_direct_lan_ip.bat`.)

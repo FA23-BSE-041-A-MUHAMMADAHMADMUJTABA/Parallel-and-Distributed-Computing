@@ -1,0 +1,216 @@
+================================================================================
+CSC-334: PARALLEL AND DISTRIBUTED COMPUTING - LAB 06 (GPUSHARE)
+DETAILED CODE WORKING GUIDE (CLIENT, SERVER, TRAINING ENGINE & EXE BUILD)
+================================================================================
+Student Name    : Muhammad Ahmad Mujtaba
+Registration No : FA23-BSE-041
+Class & Section : BSE 7A (Software Engineering)
+Course          : CSC-334 Parallel and Distributed Computing
+Lab Title       : Lab 06 - GPUShare (LAN-Based Remote AI Computing Platform)
+================================================================================
+
+Yeh document `lab6(GPUShare)\GPUShare` k tamam modules (`common`, `core`, `server`,
+`client`) aur `.exe` build/execution ki MUKAMMAL WORKING ko Roman Urdu aur
+technical English mai explain karta hai.
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS (FEHRIST)
+--------------------------------------------------------------------------------
+PART 1: PROJECT STRUCTURE AUR ENTRY POINTS
+  1. Folder Layout aur Entry Scripts (`run_server.py`, `run_client.py`)
+  2. Common Modules (`protocol.py`, `netutil.py`)
+
+PART 2: SERVER SIDE WORKING (`gpushare/server/`)
+  3. Server Startup (`server/main.py` & `server/api.py`)
+  4. FastAPI Endpoints & WebSocket Streaming
+  5. Job Queue & Background Worker (`server/jobs.py`)
+
+PART 3: TRAINING ENGINE (`gpushare/core/trainer.py`)
+  6. Parallel Image Loading (`ThreadPoolExecutor`)
+  7. CNN Models (SimpleCNN, ResNet-Mini, VGG-Mini)
+  8. Training Loop (CPU vs CUDA GPU, Pause/Cancel)
+
+PART 4: CLIENT SIDE WORKING (`gpushare/client/`)
+  9. Server Discovery & Dataset Packing
+  10. Remote Job Submission vs Local CPU Training
+
+PART 5: HOW TO RUN & WINDOWS .EXE TROUBLESHOOTING
+  11. Python Source se Run Karne ka Tareeqa
+  12. Windows `.exe` Build (`--onedir` Fix & Why `--onefile` Failed)
+  13. Direct LAN Cable Setup aur Firewall
+================================================================================
+
+
+================================================================================
+PART 1: PROJECT STRUCTURE AUR ENTRY POINTS
+================================================================================
+
+1. FOLDER LAYOUT AUR ENTRY SCRIPTS:
+--------------------------------------------------------------------------------
+- `run_server.py` : `gpushare.server.main.main()` ko call karke Server GUI + API
+  start karta hai.
+- `run_client.py` : `gpushare.client.main.main()` ko call karke Client GUI start
+  karta hai.
+- `gpushare/common/` : Shared constants (`protocol.py`), LAN discovery
+  (`netutil.py`), app directory paths (`runtime.py`), UI theme/widgets.
+- `gpushare/core/` : `trainer.py` (dataset loader, CNN models, training loop).
+- `gpushare/server/` : `api.py` (FastAPI + WebSocket), `jobs.py` (JobManager),
+  `main.py` (PySide6 Server Dashboard).
+- `gpushare/client/` : `api_client.py` (HTTP/WS client), `datasets.py` (100k
+  sample generator & zip), `runner.py`, `history.py`, `main.py`.
+
+2. COMMON MODULES (`protocol.py` & `netutil.py`):
+--------------------------------------------------------------------------------
+- `protocol.py`:
+  - `API_PORT = 8765` (FastAPI HTTP + WebSocket port)
+  - `DISCOVERY_PORT = 8766` (UDP broadcast discovery port)
+  - `DISCOVER_REQUEST = b"GPUSHARE_DISCOVER_V1"`
+  - `MODEL_CHOICES`: `SimpleCNN` (0.09M), `ResNet-Mini` (0.48M), `VGG-Mini` (1.15M)
+  - `DEVICE_CHOICES`: `"GPU on server"`, `"CPU on server"`, `"CPU on this PC"`
+
+- `netutil.py`:
+  - `local_ips()`: Machine k tamam active non-loopback IPv4 addresses nikalta hai.
+  - `best_ip()`: Priority order (`192.168.`, `10.`, `172.`, `169.254.`) se best
+    LAN IP choose karta hai.
+  - `DiscoveryResponder`: Daemon thread jo UDP port 8766 par `DISCOVER_REQUEST`
+    sun kar server info JSON wapis bhejta hai.
+  - `discover_servers()`: Har local IP se broadcast bhej kar 1.6 seconds tak
+    replies collect karta hai.
+
+
+================================================================================
+PART 2: SERVER SIDE WORKING (`gpushare/server/`)
+================================================================================
+
+3. SERVER STARTUP (`api.py` & `main.py`):
+--------------------------------------------------------------------------------
+Jab Server start hota hai:
+1. `DiscoveryResponder` thread start hota hai (UDP 8766).
+2. `start_api(port=8765)` ek daemon thread mai Uvicorn server (`0.0.0.0:8765`)
+   start karta hai (signal handlers disabled kyunki GUI main thread par hai).
+3. PySide6 Server Dashboard GUI open hota hai jo IP, GPU status, active job,
+   queued jobs aur live logs dikhata hai.
+
+4. FASTAPI ENDPOINTS & WEBSOCKET STREAMING (`server/api.py`):
+--------------------------------------------------------------------------------
+- `GET  /api/info`                : Server hostname, GPU info, busy status, queue size.
+- `POST /api/jobs`                : Nayi job create karta hai (`model`, `epochs`,
+                                    `batch_size`, `lr`, `image_size`, `device`).
+- `PUT  /api/jobs/{id}/dataset`   : Client se streaming ZIP chunks receive karke
+                                    `dataset.zip` save karta hai aur MB/s speed
+                                    record karta hai.
+- `POST /api/jobs/{id}/start`     : Job ko `JobManager` queue mai dalta hai.
+- `POST /api/jobs/{id}/{action}`  : `pause`, `resume`, ya `cancel` control.
+- `GET  /api/jobs/{id}`           : Job ki current summary/state return karta hai.
+- `GET  /api/jobs/{id}/{kind}`    : `model` (`model.pt`) ya `report` (`report.json`)
+                                    download karwata hai.
+- `WS   /ws/jobs/{id}`            : `job.events` list se har 0.2s mai naye
+                                    progress events JSON format mai stream karta hai.
+
+5. JOB QUEUE & BACKGROUND WORKER (`server/jobs.py`):
+--------------------------------------------------------------------------------
+- `JobManager`:
+  - `self.q = queue.Queue()`: Thread-safe FIFO job queue.
+  - `self.lock = threading.Lock()`: `counter` increment karte waqt race
+    condition rokne k liye.
+  - `_worker()` daemon thread: Continuous `self.q.get()` par wait karta hai.
+    Ek waqt mai ek hi job `_run(job)` mai execute hoti hai.
+- `_run(job)` Steps:
+  1. Check karta hai k `cuda` available hai ya `cpu` par fallback karna hai.
+  2. `dataset.zip` ko `job_<id>/data` folder mai extract karta hai.
+  3. `trainer.load_dataset()` se images memory mai load hoti hain.
+  4. `trainer.train()` model train karta hai aur `job.emit()` se events bhejta hai.
+  5. Complete hone par `model.pt` aur `report.json` save hotay hain, aur `finally`
+     mai extracted `data` folder clean ho jata hai.
+
+
+================================================================================
+PART 3: TRAINING ENGINE (`gpushare/core/trainer.py`)
+================================================================================
+
+6. PARALLEL IMAGE LOADING (`load_dataset`):
+--------------------------------------------------------------------------------
+- Folder structure: `dataset/<class_name>/*.jpg`
+- `ThreadPoolExecutor(max_workers=cpu_count)` use karke multiple threads ek sath
+  `_read()` call karte hain (`np.fromfile` + `cv2.imdecode` + `cv2.resize` +
+  BGR->RGB), taake Windows non-ASCII paths par bhi fast loading ho.
+
+7. CNN MODELS (`build_model`):
+--------------------------------------------------------------------------------
+Teeno models `Conv2d -> BatchNorm2d -> ReLU` blocks par mabni hain:
+- `SimpleCNN`   : 3 conv blocks (32 -> 64 -> 128) + AdaptiveAvgPool + Linear.
+- `ResNet-Mini` : Residual skip connections (`x + conv(x)`) k sath 3 stages.
+- `VGG-Mini`    : Double conv blocks (64 -> 128 -> 256) higher accuracy k liye.
+
+8. TRAINING LOOP (`train`):
+--------------------------------------------------------------------------------
+- 90% Train / 10% Validation split (`rng.permutation`).
+- Poora dataset `uint8` tensor mai target device (`cuda` ya `cpu`) par move
+  hota hai taake har epoch mai PCIe transfer overhead na ho.
+- `paused()` True ho to loop sleep karta hai; `cancel()` True ho to `Cancelled`
+  exception raise karke safely exit karta hai.
+- Output: `(state_dict, report)` jis mai `test_accuracy`, `train_seconds`,
+  `images_per_second`, `device`, `params` shamil hotay hain.
+
+
+================================================================================
+PART 4: CLIENT SIDE WORKING (`gpushare/client/`)
+================================================================================
+
+9. SERVER DISCOVERY & DATASET PACKING:
+--------------------------------------------------------------------------------
+- Client `discover_servers()` se LAN par Server dhoondta hai (ya manual IP leta hai).
+- User dataset folder select karta hai (ya "Create sample (100k)" se synthetic
+  10-class dataset generate karta hai).
+- Client dataset ko ZIP file mai pack karke `PUT /api/jobs/{id}/dataset` par
+  upload karta hai.
+
+10. REMOTE JOB SUBMISSION VS LOCAL CPU TRAINING:
+--------------------------------------------------------------------------------
+- Agar user `"GPU on server"` ya `"CPU on server"` select kare:
+  Client `POST /api/jobs` -> `PUT dataset` -> `POST start` karta hai aur
+  WebSocket se live loss/accuracy chart update karta hai. End par `model.pt`
+  aur `report.json` `~/GPUShare/Results/` mai save ho jatay hain.
+- Agar user `"CPU on this PC"` select kare:
+  Client bina network k local machine par `trainer.train(..., "cpu")` chalata
+  hai taake local CPU vs remote GPU ka speedup compare kiya ja sake.
+
+
+================================================================================
+PART 5: HOW TO RUN & WINDOWS .EXE TROUBLESHOOTING
+================================================================================
+
+11. PYTHON SOURCE SE RUN KARNE KA TAREEQA:
+--------------------------------------------------------------------------------
+  cd lab6(GPUShare)\GPUShare
+  .venv\Scripts\activate
+  python run_server.py      # GPU walay PC par
+  python run_client.py      # Dataset walay PC par
+
+12. WINDOWS .EXE BUILD (`--onedir` FIX):
+--------------------------------------------------------------------------------
+- Purana Masla (`--onefile` Error):
+  Pehle `build_exe.bat` mai `--onefile` use ho raha tha jis se `GPUShare-Server.exe`
+  ~2.4 GB ka single file bana. Jab usay run kiya jata to PyInstaller har launch
+  par ~4-5 GB PyTorch/CUDA DLLs (`torch\lib\cublasLt64_12.dll` waghaira) ko
+  `C:\Users\...\AppData\Local\Temp` mai extract karta tha. Agar C: drive par
+  space kam ho to yeh error aata tha:
+    "Failed to extract torch\lib\cublasLt64_12.dll: decompression resulted in return code -1!"
+
+- Solution (`--onedir --noupx`):
+  `build_exe.bat` ko `--onedir --noupx` par update kiya gaya hai. Ab output:
+    `dist\GPUShare-Server\GPUShare-Server.exe`
+    `dist\GPUShare-Client\GPUShare-Client.exe`
+  Is mai tamam DLLs pehle se `_internal\` folder mai extracted hoti hain,
+  C: drive par temp extraction ki zaroorat nahi parti, aur app foran start
+  hoti hai. (Note: Doosray PC par copy karte waqt poora `GPUShare-Server` ya
+  `GPUShare-Client` folder copy karein, sirf `.exe` nahi.)
+
+13. DIRECT LAN CABLE SETUP AUR FIREWALL:
+--------------------------------------------------------------------------------
+1. Dono PCs ko Ethernet cable se connect karein (169.254.x.x auto-assign hoga,
+   ya `set_direct_lan_ip.bat` run karein).
+2. Server PC par `allow_firewall.bat` ko Administrator k tor par run karein
+   taake TCP 8765 aur UDP 8766 allow ho jayein.
+3. Pehle `GPUShare-Server.exe` chalayein, phir `GPUShare-Client.exe`.
+================================================================================

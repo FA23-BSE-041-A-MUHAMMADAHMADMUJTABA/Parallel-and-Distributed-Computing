@@ -1,0 +1,190 @@
+================================================================================
+CSC-334: PARALLEL AND DISTRIBUTED COMPUTING - LAB 06 (GPUSHARE)
+CONCEPTS GUIDE: LAN-BASED REMOTE GPU COMPUTING & DISTRIBUTED AI TRAINING
+================================================================================
+Student Name    : Muhammad Ahmad Mujtaba
+Registration No : FA23-BSE-041
+Class & Section : BSE 7A (Software Engineering)
+Course          : CSC-334 Parallel and Distributed Computing
+Lab Title       : Lab 06 - GPUShare (LAN-Based Remote AI Computing Platform)
+================================================================================
+
+Yeh document Lab 06 (GPUShare) k tamam CORE CONCEPTS ko Roman Urdu aur clear
+technical English k sath bilkul asan, concise aur pointwise tareeqay se explain
+karta hai.
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS (FEHRIST)
+--------------------------------------------------------------------------------
+1. GPUShare Kiya Hai aur Kyu Banaya Gaya?
+2. Distributed Computing: Client-Server Architecture (Direct Ethernet LAN)
+3. Automatic Server Discovery (UDP Broadcast - Plug & Play)
+4. REST API (FastAPI + Uvicorn) aur Binary Streaming
+5. Real-Time Live Progress (WebSockets)
+6. Job Queue & Concurrency (Multiple Clients Handling)
+7. CPU vs GPU Parallelism (PyTorch + CUDA + AMP)
+8. Multi-Threaded Dataset Loading (ThreadPoolExecutor)
+9. Asal Zindagi (Real-World) mai Iska Istemal
+10. Concise Summary (Kholasa)
+
+
+================================================================================
+1. GPUSHARE KIYA HAI AUR KYU BANAYA GAYA?
+================================================================================
+Deep Learning (CNN image classification) ko train karne k liye bohat zyada
+computational power chahiye hoti hai. Aksar ek computer (jaise normal laptop) par
+sirf CPU hota hai jis par 100,000 images train karne mai ghantay lag jatay hain,
+jabke doosray PC par NVIDIA CUDA GPU laga hota hai.
+
+- GPUShare ka Maqsad:
+  Ek aisa distributed system banana jis mai bina internet k, sirf ek seedhi
+  Ethernet cable (direct LAN) k zariye ek kamzor PC (Client) apna dataset aur
+  training job doosray taqatwar GPU walay PC (Server) ko bhej sake aur trained
+  model wapis hasil kar sake.
+
+
+================================================================================
+2. DISTRIBUTED COMPUTING: CLIENT-SERVER ARCHITECTURE
+================================================================================
+GPUShare 2 alag desktop applications par mushtamil hai (PySide6 GUI):
+
+1. GPUShare Client (Dataset Owner):
+   - Jis PC par images (dataset) paray hain.
+   - User model select karta hai (SimpleCNN, ResNet-Mini, VGG-Mini), epochs,
+     batch size aur learning rate set karta hai.
+   - Yeh dataset ko ZIP karke Server ko bhejta hai aur live training graph
+     dekhta hai.
+   - Experiment comparison k liye yeh Client par local CPU training bhi kar
+     sakta hai ("CPU on this PC").
+
+2. GPUShare Server (GPU Computer):
+   - Jis PC par NVIDIA GPU laga hai.
+   - Yeh background mai API server aur job worker chalata hai.
+   - Dataset receive karke GPU par CNN train karta hai aur completion par
+     `model.pt` aur `report.json` client ko wapis deta hai.
+
+- Direct Ethernet Cable (APIPA 169.254.x.x):
+  Agar dono PCs ko seedha ek LAN cable se jora jaye (bina router/internet k),
+  to Windows automatically dono ko `169.254.x.x` link-local IP de deta hai,
+  ya `set_direct_lan_ip.bat` se fixed IP (`192.168.50.x`) set ki ja sakti hai.
+
+
+================================================================================
+3. AUTOMATIC SERVER DISCOVERY (UDP BROADCAST - PLUG & PLAY)
+================================================================================
+User ko baar baar Server ka IP address type na karna paray, is liye GPUShare
+UDP Broadcast discovery use karta hai:
+
+- Port: UDP `8766` (`DISCOVERY_PORT`)
+- Kaise Kaam Karta Hai:
+  1. Server background mai `DiscoveryResponder` thread chalata hai jo port
+     8766 par listen karta hai.
+  2. Client "Scan" karne par sab local network interfaces par UDP broadcast
+     packet (`GPUSHARE_DISCOVER_V1`) bhejta hai (`255.255.255.255` aur subnet
+     broadcast par).
+  3. Server foran apna hostname, API port (`8765`), GPU ka naam, VRAM aur busy
+     status JSON format mai reply kar deta hai.
+  4. Client ki screen par Server automatically show ho jata hai!
+
+
+================================================================================
+4. REST API (FASTAPI + UVICORN) AUR BINARY STREAMING
+================================================================================
+Client aur Server k darmiyan control commands aur data transfer HTTP REST API k
+zariye hota hai (Port `8765`):
+
+- FastAPI + Uvicorn:
+  Server apni GUI k sath ek background thread mai Uvicorn ASGI server chalata
+  hai (`0.0.0.0:8765`).
+- Asynchronous Chunked Upload:
+  100k images ka ZIP file bara ho sakta hai, is liye `PUT /api/jobs/{id}/dataset`
+  `request.stream()` k zariye chunks mai data disk par write karta hai aur
+  network transfer speed (MB/s) calculate karta hai.
+
+
+================================================================================
+5. REAL-TIME LIVE PROGRESS (WEBSOCKETS)
+================================================================================
+HTTP request-response mai har second polling karna mehenga parta hai. Is liye
+live training metrics (epoch, loss, accuracy, throughput, ETA) stream karne k
+liye **WebSocket** (`WS /ws/jobs/{id}`) use hota hai:
+
+- Full-Duplex Persistent Connection:
+  Ek dafa connection ban jaye to Server har epoch/step ka progress event
+  `job.events` list mai dalta hai aur WebSocket loop usay real-time Client ko
+  push karta rehta hai.
+
+
+================================================================================
+6. JOB QUEUE & CONCURRENCY (MULTIPLE CLIENTS HANDLING)
+================================================================================
+Agar ek hi waqt mai 2 ya zyada Clients training job bhej dein to GPU memory
+crash (OOM) ho sakti hai. Is se bachne k liye Server **Producer-Consumer Job
+Queue** use karta hai:
+
+- `queue.Queue()` + `threading.Lock()`:
+  - Har aane wali job ko ek unique `job_id` milta hai (`state_lock` se safe
+    counter).
+  - Jobs queue mai lag jati hain (`queued` state).
+  - Ek background `_worker` thread queue se ek waqt mai sirf EK job utha kar
+    GPU par run karta hai, jabke baqi jobs queue mai wait karti hain.
+- Job Control:
+  `threading.Event()` flags (`cancel_flag` aur `pause_flag`) k zariye running
+  job ko beech mai Pause, Resume ya Cancel kiya ja sakta hai.
+
+
+================================================================================
+7. CPU VS GPU PARALLELISM (PYTORCH + CUDA + AMP)
+================================================================================
+Is lab ka main PDC concept yeh hai k CPU aur GPU mai kya farq hai:
+
+- CPU (Sequential / Few Cores):
+  4-16 powerful cores hotay hain. Complex branching k liye behtareen hai, lekin
+  lakho matrix multiplications (CNN convolutions) mai slow hota hai.
+- GPU (Massive Data Parallelism):
+  Hazaron chhotay CUDA cores ek hi waqt mai poore image batch par parallel
+  matrix operations karte hain!
+- Tensor Placement & Memory Optimization:
+  Dataset ko `uint8` format mai GPU VRAM par rakha jata hai aur har batch ko
+  on-the-fly normalize karke training hoti hai, aur AMP (Automatic Mixed
+  Precision) se speed mazeed tez hoti hai.
+- Speedup Measurement:
+  Client par "CPU on this PC", "CPU on server", aur "GPU on server" teeno
+  chalakar Results page par speedup factor aur images/sec compare kiye jatay hain.
+
+
+================================================================================
+8. MULTI-THREADED DATASET LOADING (THREADPOOLEXECUTOR)
+================================================================================
+100,000 images ko disk se read aur resize karna I/O + CPU heavy kaam hai:
+- `trainer.py` mai `ThreadPoolExecutor` use kiya gaya hai jo multiple worker
+  threads k sath `cv2.imdecode` aur `cv2.resize` ko parallel chalata hai,
+  jis se dataset loading time kafi kam ho jata hai.
+
+
+================================================================================
+9. ASAL ZINDAGI (REAL-WORLD) MAI ISKA ISTEMAL
+================================================================================
+1. Cloud GPU Clusters (AWS SageMaker, Google Colab, RunPod):
+   User apne laptop se code/data remote GPU server par bhejta hai aur live
+   metrics apne browser/app mai dekhta hai.
+2. University / Office AI Labs:
+   Ek central GPU workstation ko multiple students/researchers LAN k zariye
+   job queue system se share karte hain.
+3. Edge-to-Server Training Pipelines:
+   Chhotay devices data collect karte hain aur powerful local server par model
+   train hota hai.
+
+
+================================================================================
+10. CONCISE SUMMARY (KHOLASA)
+================================================================================
+- GPUShare ek Client-Server distributed AI training platform hai jo direct LAN
+  cable par kaam karta hai.
+- UDP Broadcast (`8766`) se Server auto-discover hota hai.
+- FastAPI REST (`8765`) se dataset upload/download aur job control hota hai.
+- WebSockets se live training progress stream hota hai.
+- `queue.Queue()` aur `threading.Event` se multiple jobs safely manage hoti hain.
+- PyTorch CUDA GPU massive parallelism ki wajah se CPU k muqablay mai kai guna
+  tez training (high images/sec speedup) deta hai.
+================================================================================

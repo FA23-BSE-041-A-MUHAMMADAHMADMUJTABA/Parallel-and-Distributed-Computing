@@ -25,3 +25,11 @@ TCP port 8780: JSON offer -> accept/reject -> raw bytes per file + CRC -> done. 
 
 ## Layout
 `lanshare/transfer.py` engine | `netutil.py` discovery | `main.py` window and pages | `theme.py`, `widgets.py`, `shell.py` UI kit (same tokens as the Figma file)
+
+## Documentation & Guides (Roman Urdu)
+* [Concepts Guide (`../concept.txt`)](../concept.txt) — Dual-mode P2P architecture, APIPA networking, UDP discovery, length-prefixed JSON framing, CRC32 & path safety.
+* [Detailed Code Working (`../working.txt`)](../working.txt) — Line-by-line module walkthrough (`protocol.py`, `netutil.py`, `transfer.py`, `main.py`).
+* [Lab Report (`../LANShare_Report.docx`)](../LANShare_Report.docx)
+
+## Screenshots
+* [Sending Mode](./ss/sending.PNG) · [Receiving Mode](./ss/reciveing.PNG) · [Transfer History](./ss/history.PNG)
